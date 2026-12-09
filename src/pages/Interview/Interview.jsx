@@ -4,6 +4,7 @@ import { useAuth } from '../../hooks/useAuth.js';
 import { useProfile } from '../../hooks/useProfile.js';
 import { useTracker } from '../../hooks/useTracker.js';
 import { callGroqChat, getGroqApiKey } from '../../services/aiService.js';
+import { saveInterviewSession } from '../../api/dbApi.js';
 import './interview.css';
 
 // Curated Question Bank for reliable offline and viva scenarios
@@ -299,6 +300,13 @@ Output ONLY a raw valid JSON object with no markdown wrapping or code blocks:
     setCurrentEvaluation(evaluation);
     setIsEvaluating(false);
     setStage('review');
+
+    // Dual-sync interview score (scaled 0-100) to MySQL via Stored Procedure
+    saveInterviewSession({
+      topic: currentQ.topic,
+      difficulty: 'Medium',
+      score: Math.min(100, Math.max(0, Math.round(evaluation.score * 10)))
+    }).catch(() => {});
   };
 
   // 3. Move to next question or scorecard

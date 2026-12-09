@@ -367,7 +367,7 @@ export default function Tracker() {
                 <div>
                   <label className="profile-label">REPOSITORY URL</label>
                   <input
-                    type="url"
+                    type="text"
                     id="cardRepo"
                     value={cardForm.repoUrl}
                     onChange={(e) => setCardForm({ ...cardForm, repoUrl: e.target.value })}
@@ -378,7 +378,7 @@ export default function Tracker() {
                 <div>
                   <label className="profile-label">DEPLOY URL</label>
                   <input
-                    type="url"
+                    type="text"
                     id="cardDeploy"
                     value={cardForm.deployUrl}
                     onChange={(e) => setCardForm({ ...cardForm, deployUrl: e.target.value })}

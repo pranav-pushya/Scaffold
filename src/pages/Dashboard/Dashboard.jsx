@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { useAuth } from '../../hooks/useAuth.js';
 import { useProfile } from '../../hooks/useProfile.js';
 import { useTracker } from '../../hooks/useTracker.js';
+import { fetchDashboardStats } from '../../api/dbApi.js';
 import './dashboard.css';
 
 export default function Dashboard() {
@@ -13,6 +14,11 @@ export default function Dashboard() {
   const [isLoading, setIsLoading] = useState(true);
   const [statusNotice, setStatusNotice] = useState('');
   const [showIdeasModal, setShowIdeasModal] = useState(false);
+  const [mysqlStats, setMysqlStats] = useState(null);
+
+  useEffect(() => {
+    fetchDashboardStats(1).then(setMysqlStats).catch(() => {});
+  }, [projects]);
 
   useEffect(() => {
     let isMounted = true;
@@ -150,6 +156,18 @@ export default function Dashboard() {
               >
                 {expLevel}
               </span>
+              {mysqlStats?.readiness_score != null && (
+                <span
+                  className="px-3 py-1 rounded-full text-xs font-mono font-bold"
+                  style={{
+                    background: 'rgba(59, 130, 246, 0.15)',
+                    color: '#3b82f6',
+                    border: '1px solid rgba(59, 130, 246, 0.3)',
+                  }}
+                >
+                  MySQL Readiness: {mysqlStats.readiness_score}%
+                </span>
+              )}
             </div>
 
             <h2 id="dashUserRole" className="font-mono font-bold text-lg text-emerald-500">

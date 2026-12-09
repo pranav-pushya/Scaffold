@@ -4,6 +4,7 @@ import { useAuth } from '../../hooks/useAuth.js';
 import { useProfile } from '../../hooks/useProfile.js';
 import { useTracker } from '../../hooks/useTracker.js';
 import { callGroqChat, formatMarkdownToHtml, getGroqApiKey, escapeHtml } from '../../services/aiService.js';
+import { logAiPrompt } from '../../api/dbApi.js';
 import './assistant.css';
 
 function generateFallbackResponse(query, mode) {
@@ -184,6 +185,10 @@ Answer the user's prompt directly, concisely, and cleanly. Format text using HTM
     };
     setMessages((prev) => [...prev, userMsg]);
     setIsThinking(true);
+
+    // Log prompt to MySQL ai_chat_logs (used by Cursor procedure)
+    const dbCategory = String(mode).toLowerCase().includes('career') ? 'CAREER_GUIDANCE' : 'PROJECT_BUILD';
+    logAiPrompt(dbCategory, text.slice(0, 490)).catch(() => {});
 
     try {
       const htmlReply = await fetchGroqCompletion(text, mode);

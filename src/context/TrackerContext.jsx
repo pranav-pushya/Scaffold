@@ -6,6 +6,15 @@ import {
   deleteProject as deleteFirestoreProject, 
   fetchWithTimeout 
 } from '../firebase/firestoreService.js';
+import { createProject as createMySqlProject, updateProjectStatus as updateMySqlProjectStatus, deleteProjectFromDb } from '../api/dbApi.js';
+
+// Map UI Kanban labels to MySQL ENUM('TODO', 'ONGOING', 'DONE')
+const toMySqlStatus = (status = '') => {
+  const s = String(status).trim().toLowerCase();
+  if (s === 'done' || s === 'completed') return 'DONE';
+  if (s.includes('progress') || s === 'ongoing') return 'ONGOING';
+  return 'TODO';
+};
 
 const STORAGE_KEY = 'scaffold_tracker_store';
 
@@ -125,6 +134,23 @@ export function TrackerProvider({ children }) {
         }
       }
 
+      // Dual-sync to MySQL backend (non-blocking)
+      createMySqlProject({
+        title: (projectData.title || projectData.name || 'Untitled Project').slice(0, 145),
+        primary_tech: String(projectData.techStack || projectData.tech || 'React').slice(0, 95),
+        status: toMySqlStatus(projectData.status),
+        github_repo_url: projectData.githubUrl || projectData.repoUrl || ''
+      })
+        .then((res) => {
+          if (res?.project_id) {
+            const withMysql = { ...savedProject, mysqlId: res.project_id };
+            dispatch({ type: 'UPDATE_PROJECT', payload: withMysql });
+            const latest = getAll(userId);
+            syncLocalStorage(userId, latest.map((p) => (p.id === savedProject.id ? withMysql : p)));
+          }
+        })
+        .catch(() => {});
+
       dispatch({ type: 'ADD_PROJECT', payload: savedProject });
       const currentList = getAll(userId);
       syncLocalStorage(userId, [savedProject, ...currentList.filter(p => p.id !== savedProject.id)]);
@@ -155,6 +181,28 @@ export function TrackerProvider({ children }) {
       if (userId) {
         await updateFirestoreProject(userId, updatedProject);
       }
+      // Dual-sync status change to MySQL so AFTER UPDATE Trigger logs to project_audit_log
+      if (updatedProject.status) {
+        const nextStatus = toMySqlStatus(updatedProject.status);
+        if (updatedProject.mysqlId) {
+          updateMySqlProjectStatus(updatedProject.mysqlId, nextStatus).catch(() => {});
+        } else {
+          // If card existed before MySQL sync, insert it first then update status to fire trigger
+          createMySqlProject({
+            title: (updatedProject.title || updatedProject.name || 'Untitled Project').slice(0, 145),
+            primary_tech: String(updatedProject.techStack || updatedProject.tech || 'React').slice(0, 95),
+            status: 'TODO',
+            github_repo_url: updatedProject.githubUrl || updatedProject.repoUrl || ''
+          })
+            .then((res) => {
+              if (res?.project_id) {
+                dispatch({ type: 'UPDATE_PROJECT', payload: { id: updatedProject.id, mysqlId: res.project_id } });
+                return updateMySqlProjectStatus(res.project_id, nextStatus);
+              }
+            })
+            .catch(() => {});
+        }
+      }
       return true;
     } catch (err) {
       console.error('Failed to update project in Firestore:', err);
@@ -177,6 +225,10 @@ export function TrackerProvider({ children }) {
     try {
       if (userId) {
         await deleteFirestoreProject(userId, projectId);
+      }
+      const target = currentList.find((p) => p.id === projectId);
+      if (target?.mysqlId) {
+        deleteProjectFromDb(target.mysqlId).catch(() => {});
       }
       return true;
     } catch (err) {

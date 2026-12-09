@@ -8,6 +8,47 @@
     margin: 0 auto;
 }
 
+.profile-label {
+    display: block;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 0.72rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: var(--fg-dim);
+    margin-bottom: 6px;
+}
+
+.profile-input,
+.profile-select {
+    width: 100%;
+    background: var(--bg);
+    border: 1px solid var(--border-strong);
+    color: var(--fg);
+    padding: 12px 14px;
+    font-family: 'Space Grotesk', sans-serif;
+    font-size: 0.9rem;
+    border-radius: 8px;
+    outline: none;
+    transition: all 0.25s ease;
+}
+
+.profile-input:focus,
+.profile-select:focus {
+    border-color: #10b981;
+    box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.15);
+}
+
+.card-status-select {
+    width: auto;
+    min-width: 125px;
+    padding: 5px 10px;
+    font-size: 0.78rem;
+    line-height: 1.3;
+    color: var(--fg);
+    background: var(--bg);
+}
+
 .kanban-grid {
     display: grid;
     grid-template-columns: repeat(1, minmax(0, 1fr));

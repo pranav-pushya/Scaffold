@@ -1,4 +1,5 @@
 import React, { createContext, useContext, useState, useEffect, useCallback, useMemo } from 'react';
+import { syncThemeToDb } from '../api/dbApi.js';
 
 const THEMES = ['dark', 'light', 'cyber'];
 const STORAGE_KEY = 'scaffold-theme';
@@ -37,6 +38,7 @@ export function ThemeProvider({ children }) {
     }
 
     setThemeState(newTheme);
+    syncThemeToDb(newTheme).catch(() => {});
   }, []);
 
   const cycleTheme = useCallback(() => {
@@ -59,6 +61,7 @@ export function ThemeProvider({ children }) {
         console.warn('Unable to persist theme to localStorage:', e);
       }
 
+      syncThemeToDb(nextTheme).catch(() => {});
       return nextTheme;
     });
   }, []);
