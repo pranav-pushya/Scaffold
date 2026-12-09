@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { useAuth } from '../hooks/useAuth.js';
-import { getProfile, getProjects } from '../firebase/firestoreService.js';
+import { getProfile, getProjects, saveProfile } from '../firebase/firestoreService.js';
 
 export default function SettingsDrawer({ isOpen, onClose }) {
   const { currentUser } = useAuth();
@@ -26,10 +26,17 @@ export default function SettingsDrawer({ isOpen, onClose }) {
     } catch (e) {
       console.warn('Failed to save portfolio visibility:', e);
     }
+    if (currentUser?.uid) {
+      saveProfile(currentUser.uid, { isPublic: nextVal }).catch((e) => {
+        console.warn('Failed to sync portfolio visibility to Firestore:', e);
+      });
+    }
   };
 
+  const publicPath = currentUser?.uid ? `/u/${currentUser.uid}` : '/portfolio';
+
   const handleCopyLink = () => {
-    const url = `${window.location.origin}/portfolio`;
+    const url = `${window.location.origin}${publicPath}`;
     if (navigator.clipboard?.writeText) {
       navigator.clipboard.writeText(url);
     }
@@ -583,7 +590,7 @@ export default function SettingsDrawer({ isOpen, onClose }) {
                 style={{ borderColor: 'var(--border)' }}
               >
                 <div className="font-mono text-xs truncate text-muted select-all">
-                  /portfolio
+                  {publicPath}
                 </div>
                 <button
                   type="button"

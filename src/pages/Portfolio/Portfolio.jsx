@@ -1,25 +1,34 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useParams } from 'react-router-dom';
 import { useAuth } from '../../hooks/useAuth.js';
 import { useProfile } from '../../hooks/useProfile.js';
 import { useTracker } from '../../hooks/useTracker.js';
+import { getProfile, getProjects, fetchWithTimeout } from '../../firebase/firestoreService.js';
 import './portfolio.css';
 
 export default function Portfolio() {
+  const { userId: routeUserId } = useParams();
   const { currentUser } = useAuth();
-  const { profile, loadProfile } = useProfile();
-  const { projects, loadProjects } = useTracker();
+  const { profile: contextProfile, loadProfile } = useProfile();
+  const { projects: contextProjects, loadProjects } = useTracker();
 
+  const isPublicView = Boolean(routeUserId);
+  const targetUserId = routeUserId || currentUser?.uid;
+
+  const [publicProfile, setPublicProfile] = useState(null);
+  const [publicProjects, setPublicProjects] = useState([]);
   const [isSyncing, setIsSyncing] = useState(true);
   const [statusNotice, setStatusNotice] = useState(null);
   const [photoModalOpen, setPhotoModalOpen] = useState(false);
+  const [linkCopied, setLinkCopied] = useState(false);
 
-  const userId = currentUser?.uid;
+  const profile = isPublicView ? publicProfile : contextProfile;
+  const projects = isPublicView ? publicProjects : contextProjects;
 
   useEffect(() => {
     let isMounted = true;
 
-    if (!userId) {
+    if (!targetUserId) {
       setIsSyncing(false);
       return;
     }
@@ -29,22 +38,30 @@ export default function Portfolio() {
 
     // 3s soft loading notice
     const slowTimer = setTimeout(() => {
-      if (isMounted && isSyncing) {
+      if (isMounted) {
         setStatusNotice({ type: 'warning', text: 'Still loading, this may take a moment on slow connections...' });
       }
     }, 3000);
 
     // 20s soft timeout notice
     const softTimeoutTimer = setTimeout(() => {
-      if (isMounted && isSyncing) {
+      if (isMounted) {
         setStatusNotice({ type: 'warning', text: 'Still establishing Firestore connection...' });
       }
     }, 20000);
 
-    Promise.all([
-      loadProfile(userId),
-      loadProjects(userId)
-    ])
+    const syncPromise = isPublicView
+      ? fetchWithTimeout(Promise.all([getProfile(targetUserId), getProjects(targetUserId)]), 15000).then(
+          ([profData, projData]) => {
+            if (isMounted) {
+              setPublicProfile(profData || {});
+              setPublicProjects(Array.isArray(projData) ? projData : []);
+            }
+          }
+        )
+      : Promise.all([loadProfile(targetUserId), loadProjects(targetUserId)]);
+
+    syncPromise
       .then(() => {
         if (isMounted) {
           clearTimeout(slowTimer);
@@ -71,12 +88,22 @@ export default function Portfolio() {
       clearTimeout(slowTimer);
       clearTimeout(softTimeoutTimer);
     };
-  }, [userId, loadProfile, loadProjects]);
+  }, [targetUserId, isPublicView, loadProfile, loadProjects]);
+
+  const handleCopyPublicLink = () => {
+    if (!targetUserId) return;
+    const url = `${window.location.origin}/u/${targetUserId}`;
+    if (navigator.clipboard?.writeText) {
+      navigator.clipboard.writeText(url);
+    }
+    setLinkCopied(true);
+    setTimeout(() => setLinkCopied(false), 2500);
+  };
 
   // Derived user details
-  const fullName = profile?.fullName || currentUser?.displayName || 'Developer';
+  const fullName = profile?.fullName || (!isPublicView ? currentUser?.displayName : '') || 'Developer';
   const targetRole = profile?.targetRole || 'Software Engineer & Developer';
-  const email = profile?.email || currentUser?.email || '';
+  const email = profile?.email || (!isPublicView ? currentUser?.email : '') || '';
 
   // Dynamic Open Graph & Meta Tags for Shareable Public Link
   useEffect(() => {
@@ -132,6 +159,51 @@ export default function Portfolio() {
   }, [profile?.coreLanguages, profile?.frameworks, profile?.devTools]);
 
   const projectList = useMemo(() => (Array.isArray(projects) ? projects : []), [projects]);
+
+  // Public route guards: private portfolio or nonexistent profile
+  if (isPublicView && !isSyncing) {
+    if (profile?.isPublic === false && currentUser?.uid !== routeUserId) {
+      return (
+        <div className="portfolio-wrapper">
+          <div className="portfolio-container">
+            <div className="portfolio-section-card text-center py-14 space-y-4">
+              <i className="fas fa-lock text-4xl text-amber-400"></i>
+              <h2 className="font-display font-bold text-2xl" style={{ color: 'var(--fg)' }}>
+                This Portfolio is Private
+              </h2>
+              <p className="text-xs text-muted font-mono max-w-md mx-auto">
+                The developer has set their Scaffold showcase to private draft mode.
+              </p>
+              <Link to="/" className="btn-secondary text-xs px-4 py-2 inline-flex items-center gap-2">
+                <i className="fas fa-home"></i> Return to Scaffold Home
+              </Link>
+            </div>
+          </div>
+        </div>
+      );
+    }
+
+    if (!statusNotice && (!profile || Object.keys(profile).length === 0) && projectList.length === 0) {
+      return (
+        <div className="portfolio-wrapper">
+          <div className="portfolio-container">
+            <div className="portfolio-section-card text-center py-14 space-y-4">
+              <i className="fas fa-user-slash text-4xl text-muted"></i>
+              <h2 className="font-display font-bold text-2xl" style={{ color: 'var(--fg)' }}>
+                Developer Portfolio Not Found
+              </h2>
+              <p className="text-xs text-muted font-mono max-w-md mx-auto">
+                No public developer record exists for ID <span className="text-emerald-400">{routeUserId}</span>.
+              </p>
+              <Link to="/" className="btn-primary text-xs px-4 py-2 inline-flex items-center gap-2" style={{ background: '#10b981', color: '#fff' }}>
+                <i className="fas fa-home"></i> Go Home
+              </Link>
+            </div>
+          </div>
+        </div>
+      );
+    }
+  }
 
   return (
     <div className="portfolio-wrapper">
@@ -198,15 +270,28 @@ export default function Portfolio() {
               )}
             </div>
 
-            <div className="flex flex-col sm:flex-row items-center gap-4 shrink-0 w-full md:w-auto justify-between md:justify-end">
-              <Link
-                to="/resume"
-                className="btn-primary text-xs px-4 py-2.5 rounded-xl inline-flex items-center gap-2 font-mono font-bold shadow-md hover:scale-105 transition-all"
-                style={{ background: '#10b981', color: '#fff' }}
-                title="View and download printable ATS resume"
-              >
-                <i className="fas fa-file-download"></i> Download Resume
-              </Link>
+            <div className="flex flex-col sm:flex-row items-center gap-3 shrink-0 w-full md:w-auto justify-between md:justify-end">
+              {!isPublicView && targetUserId && (
+                <button
+                  type="button"
+                  onClick={handleCopyPublicLink}
+                  className="btn-secondary text-xs px-3.5 py-2.5 rounded-xl inline-flex items-center gap-2 font-mono font-bold transition-all"
+                  title="Copy public shareable portfolio URL"
+                >
+                  <i className={`fas ${linkCopied ? 'fa-check text-emerald-400' : 'fa-share-nodes'}`}></i>
+                  <span>{linkCopied ? 'Link Copied!' : 'Share Public URL'}</span>
+                </button>
+              )}
+              {!isPublicView && (
+                <Link
+                  to="/resume"
+                  className="btn-primary text-xs px-4 py-2.5 rounded-xl inline-flex items-center gap-2 font-mono font-bold shadow-md hover:scale-105 transition-all"
+                  style={{ background: '#10b981', color: '#fff' }}
+                  title="View and download printable ATS resume"
+                >
+                  <i className="fas fa-file-download"></i> Download Resume
+                </Link>
+              )}
               <div id="portPhotoBox">
                 {profile?.photoUrl ? (
                   <div
@@ -336,9 +421,11 @@ export default function Portfolio() {
               <i className="fas fa-folder-open text-emerald-500"></i> Featured Projects (
               <span id="portProjectCount">{projectList.length}</span>)
             </h3>
-            <Link to="/tracker" className="btn-secondary text-xs px-3 py-1.5">
-              <i className="fas fa-tasks mr-1"></i> Manage in Tracker
-            </Link>
+            {!isPublicView && (
+              <Link to="/tracker" className="btn-secondary text-xs px-3 py-1.5">
+                <i className="fas fa-tasks mr-1"></i> Manage in Tracker
+              </Link>
+            )}
           </div>
 
           <div id="portProjectsGrid">
@@ -456,10 +543,14 @@ export default function Portfolio() {
                 style={{ borderColor: 'var(--border)' }}
               >
                 <i className="fas fa-project-diagram text-3xl text-muted mb-3"></i>
-                <p className="text-sm text-muted mb-4">No projects logged in your Tracker yet.</p>
-                <Link to="/tracker" className="btn-primary text-xs px-4 py-2">
-                  Add Projects in Tracker
-                </Link>
+                <p className="text-sm text-muted mb-4">
+                  {isPublicView ? 'No projects published in this portfolio yet.' : 'No projects logged in your Tracker yet.'}
+                </p>
+                {!isPublicView && (
+                  <Link to="/tracker" className="btn-primary text-xs px-4 py-2">
+                    Add Projects in Tracker
+                  </Link>
+                )}
               </div>
             )}
           </div>
@@ -586,21 +677,23 @@ export default function Portfolio() {
         )}
 
         {/* Bottom Navigation Bar */}
-        <div
-          className="flex items-center justify-between flex-wrap gap-4 pt-4 border-t"
-          style={{ borderColor: 'var(--border)' }}
-        >
-          <Link to="/profile" className="btn-secondary text-xs px-4 py-2.5">
-            <i className="fas fa-user-edit mr-1"></i> Edit Profile Data
-          </Link>
-          <Link
-            to="/resume"
-            className="btn-primary text-xs px-5 py-2.5"
-            style={{ background: '#10b981', color: '#fff' }}
+        {!isPublicView && (
+          <div
+            className="flex items-center justify-between flex-wrap gap-4 pt-4 border-t"
+            style={{ borderColor: 'var(--border)' }}
           >
-            <i className="fas fa-file-invoice mr-1"></i> Generate Printable ATS Resume →
-          </Link>
-        </div>
+            <Link to="/profile" className="btn-secondary text-xs px-4 py-2.5">
+              <i className="fas fa-user-edit mr-1"></i> Edit Profile Data
+            </Link>
+            <Link
+              to="/resume"
+              className="btn-primary text-xs px-5 py-2.5"
+              style={{ background: '#10b981', color: '#fff' }}
+            >
+              <i className="fas fa-file-invoice mr-1"></i> Generate Printable ATS Resume →
+            </Link>
+          </div>
+        )}
       </div>
 
       {/* Portfolio Photo Lightbox Modal */}
@@ -632,10 +725,12 @@ export default function Portfolio() {
                 className="max-w-full max-h-[60vh] rounded-xl border-2 border-emerald-500/40 object-cover shadow-2xl"
               />
             </div>
-            <div className="flex items-center justify-between pt-2 border-t" style={{ borderColor: 'var(--border)' }}>
-              <Link to="/profile" className="btn-secondary text-xs px-3 py-1.5 flex items-center gap-1">
-                <i className="fas fa-crop-alt"></i> Edit in Profile
-              </Link>
+            <div className={`flex items-center ${isPublicView ? 'justify-end' : 'justify-between'} pt-2 border-t`} style={{ borderColor: 'var(--border)' }}>
+              {!isPublicView && (
+                <Link to="/profile" className="btn-secondary text-xs px-3 py-1.5 flex items-center gap-1">
+                  <i className="fas fa-crop-alt"></i> Edit in Profile
+                </Link>
+              )}
               <button
                 type="button"
                 id="closePortPhotoModalBtn2"

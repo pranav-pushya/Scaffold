@@ -60,6 +60,14 @@ export default function App() {
                   {/* Public Pages */}
                   <Route path="/" element={<Home />} />
                   <Route path="/login" element={<Login />} />
+                  <Route
+                    path="/u/:userId"
+                    element={
+                      <Suspense fallback={<RouteFallback />}>
+                        <Portfolio />
+                      </Suspense>
+                    }
+                  />
 
                   {/* Protected Pages (Lazy loaded inside Suspense boundary) */}
                   <Route
