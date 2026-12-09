@@ -11,7 +11,6 @@
 [![Firebase](https://img.shields.io/badge/Firebase-Auth%20%26%20Firestore-FFCA28?style=for-the-badge&logo=firebase&logoColor=black)](https://firebase.google.com/)
 [![MySQL](https://img.shields.io/badge/MySQL-Express%20API-4479A1?style=for-the-badge&logo=mysql&logoColor=white)](./database/scaffold_dbms.sql)
 [![Groq AI](https://img.shields.io/badge/Groq%20AI-Llama%20%2F%20GPT--OSS-f55036?style=for-the-badge)](https://groq.com/)
-[![License](https://img.shields.io/badge/License-Proprietary%20Academic-red?style=for-the-badge)](#-proprietary-academic-notice-not-open-source)
 
 ---
 
@@ -22,13 +21,6 @@
 ---
 
 </div>
-
-> [!IMPORTANT]
-> ### 🔒 PROPRIETARY ACADEMIC WORK — NOT OPEN SOURCE
-> **This repository and codebase are NOT open source.**  
-> This project is a proprietary academic engineering evaluation submission for **Chitkara University (Course 25CSE0203 — Front End Engineering-II)** by **Group 3G5**. It is **NOT** licensed under MIT, Apache, GPL, BSD, or any other open-source or copyleft license. No commercial rights, re-distribution permissions, public re-hosting rights, or assignment re-use rights are granted. See the [full proprietary notice](#-proprietary-academic-notice-not-open-source) at the bottom of this document.
-
----
 
 ## 📌 Executive Summary
 
@@ -365,28 +357,14 @@ scaffold/
    ```
    Open `http://localhost:5173` in your browser.
 
-6. **Execute Production Build**:
+7. **Execute Production Build**:
    ```bash
    npm run build
    ```
    Compiles assets into `dist/` with route-level code splitting and asset optimization.
 
-7. **Deploy to Firebase Hosting**:
+8. **Deploy to Firebase Hosting**:
    ```bash
    npm run build
    firebase deploy --only hosting
    ```
-
----
-
-## 🔒 Proprietary Academic Notice (NOT Open Source)
-
-> ### ⚠️ STRICT PROPRIETARY NOTICE
-> **This repository and its codebase are NOT open source.**  
-> 
-> This project is the exclusive intellectual property of **Tiksha**, **Tammana**, and **Pranav Pushya**, developed as an official academic engineering evaluation project for **Course 25CSE0203 (Front End Engineering-II)** at **Chitkara University**.
-> 
-> - **No Open Source License**: No license (MIT, Apache, GPL, BSD, etc.) is granted.
-> - **Prohibited Actions**: Any unauthorized copying, commercial distribution, public re-hosting, assignment plagiarism, or reproduction of this source code without the express written permission of the authors and Chitkara University is strictly prohibited.
-> 
-> *Copyright © 2026 Tiksha, Tammana, Pranav Pushya — All Rights Reserved.*
