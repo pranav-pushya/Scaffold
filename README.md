@@ -9,6 +9,7 @@
 [![React](https://img.shields.io/badge/React-18%2F19-61DAFB?style=for-the-badge&logo=react&logoColor=black)](https://reactjs.org/)
 [![Vite](https://img.shields.io/badge/Vite-5.4-646CFF?style=for-the-badge&logo=vite&logoColor=white)](https://vitejs.dev/)
 [![Firebase](https://img.shields.io/badge/Firebase-Auth%20%26%20Firestore-FFCA28?style=for-the-badge&logo=firebase&logoColor=black)](https://firebase.google.com/)
+[![MySQL](https://img.shields.io/badge/MySQL-Express%20API-4479A1?style=for-the-badge&logo=mysql&logoColor=white)](./database/scaffold_dbms.sql)
 [![Groq AI](https://img.shields.io/badge/Groq%20AI-Llama%20%2F%20GPT--OSS-f55036?style=for-the-badge)](https://groq.com/)
 [![License](https://img.shields.io/badge/License-Proprietary%20Academic-red?style=for-the-badge)](#-proprietary-academic-notice-not-open-source)
 
@@ -63,8 +64,8 @@ Accessible via the navbar gear icon or pressing <kbd>?</kbd> / <kbd>Shift + /</k
   - **Compact Density**: Tightens row and card padding for dense workstation displays.
   - **Default Landing Route**: Configure whether Scaffold boots into Home (`/`), Dashboard (`/dashboard`), or Tracker (`/tracker`).
 - **🌐 Public Portfolio Visibility**:
-  - Toggle showcase between **Public** (live at `/portfolio`) and **Private**.
-  - One-click public showcase link copy.
+  - Toggle showcase between **Public** (shareable at `/u/:userId`) and **Private** (persisted to Firestore via `isPublic`).
+  - One-click public showcase link copy (`/u/<uid>`), accessible to recruiters without requiring login.
 - **☁️ Cloud Data Sync Status**:
   - Honest status indicator: `● Synced` (authenticated), `● Syncing...` (active request), or `○ Local Session`.
   - Live timestamp tracking (*Last sync: [time]*).
@@ -133,7 +134,8 @@ Scaffold is engineered as a keyboard-first Developer OS. Every primary action, r
 | **Dashboard** | `/dashboard` | Developer OS overview with automated **Profile Readiness %**, **ATS Index Score (0–100)**, Kanban project metrics, and AI career cards. |
 | **Profile Hub** | `/profile` | Comprehensive developer identity form (target role, languages, frameworks, dev tools, bio, education, social links) synced to Cloud Firestore. |
 | **Kanban Tracker** | `/tracker` | Drag-and-drop task board with **To-Do**, **In Progress**, and **Done** columns, real-time CRUD, status dropdowns, and search filtering. |
-| **Portfolio Showcase** | `/portfolio` | Live public developer showcase auto-populated from completed tracker projects and verified skills. Includes shareable link generator. |
+| **Portfolio Showcase** | `/portfolio` | Authenticated developer showcase preview auto-populated from completed tracker projects and verified skills, with 1-click public URL sharing. |
+| **Public Dynamic Portfolio** | `/u/:userId` | Unauthenticated, recruiter-ready dynamic route (`useParams`) that fetches a developer's public profile and projects directly from Firestore while respecting private draft mode. |
 | **ATS Resume Sheet** | `/resume` | Standardized, single-page ATS-compliant resume compiled directly from profile and project history. Exportable to PDF using browser-native `@media print` styling. |
 | **AI Assistant** | `/assistant` | Deep-work generative intelligence console with 4 dedicated coaching modes: *ATS Resume Coach*, *Project Inspiration*, *Portfolio Bio Writer*, and *System Architecture*. |
 | **AI Mock Interview & Viva Prep** | `/interview` | Interactive technical screening & viva defense cockpit with 5 specialized tracks (Scaffold Viva Defense, Frontend React, Backend, System Design, Behavioral), live stopwatch, code scratchpad, turn-by-turn AI evaluation, and 1-click Kanban task creation. |
@@ -186,13 +188,13 @@ Scaffold incorporates a real-time mathematical scoring engine in `Dashboard.jsx`
                           │ • Footer.jsx             │
                           └─────────────┬────────────┘
                                         │
-                     ┌──────────────────┴──────────────────┐
-                     ▼                                     ▼
-        ┌─────────────────────────┐           ┌─────────────────────────┐
-        │ Cloud Firestore Backend │           │     Groq Cloud API      │
-        │ • profiles/{userId}     │           │ • openai/gpt-oss-20b    │
-        │ • profiles/.../projects │           │ • aiService.js shared   │
-        └─────────────────────────┘           └─────────────────────────┘
+                     ┌──────────────────┼──────────────────┐
+                     ▼                  ▼                  ▼
+        ┌─────────────────────────┐ ┌─────────────────────────┐ ┌─────────────────────────┐
+        │ Cloud Firestore Backend │ │ Express + MySQL Backend │ │     Groq Cloud API      │
+        │ • profiles/{userId}     │ │ • server/server.js      │ │ • openai/gpt-oss-20b    │
+        │ • profiles/.../projects │ │ • Views, SPs & Triggers │ │ • aiService.js shared   │
+        └─────────────────────────┘ └─────────────────────────┘ └─────────────────────────┘
 ```
 
 ---
@@ -205,7 +207,9 @@ Scaffold incorporates a real-time mathematical scoring engine in `Dashboard.jsx`
 | **Application Routing** | React Router DOM | `^7.18.3` (Declarative Client-Side SPA Routing) |
 | **Build & Tooling** | Vite, `@vitejs/plugin-react` | `^5.4.21` (Fast HMR & Rollup Bundler) |
 | **Cloud Infrastructure** | Google Firebase Platform | `^12.17.1` (Auth, Cloud Firestore, Hosting) |
+| **Relational Backend (DBMS)** | Express.js + MySQL (`mysql2`) | `server/server.js` + `database/scaffold_dbms.sql` (Views, SPs, Triggers, Cursors) |
 | **AI / LLM Engine** | Groq Cloud API | Model: `openai/gpt-oss-20b` (REST endpoint) |
+| **Testing Suite** | Vitest + React Testing Library | `vitest@^2.1.9`, `@testing-library/react`, `jsdom` (36 passing tests) |
 | **Styling & Design Tokens** | Tailwind CSS + CSS Custom Properties | Multi-theme token engine (Dark, Light, Cyber) |
 | **Iconography** | FontAwesome CDN | FontAwesome 6.4.0 SVG & Webfonts |
 
@@ -230,16 +234,25 @@ scaffold/
 ├── .firebase/                  # Firebase CLI hosting hash cache (gitignored)
 ├── .firebaserc                 # Firebase project alias (scaffold-app-90278)
 ├── .gitignore                  # Git exclusions (.env, node_modules, dist, .firebase)
-├── AGENTS.md                   # Standing AI pair-programming guidelines & governance
+├── database/
+│   └── scaffold_dbms.sql       # MySQL schema, views, stored procedures, triggers & cursors
 ├── firebase.json               # Firebase Hosting rewrite rules for SPA routing
 ├── index.html                  # HTML5 entry point with fonts & CSS tokens
 ├── package.json                # Project dependencies (UNLICENSED / Private)
-├── report.md                   # Comprehensive living engineering log & viva reference
-├── vite.config.js              # Vite React configuration
-│
+├── server/                     # Express + MySQL REST backend API
+│   ├── .env.example            # Backend MySQL connection env template
+│   ├── db.js                   # MySQL connection pool
+│   ├── package.json            # Express, cors, dotenv, mysql2
+│   └── server.js               # REST endpoints (/api/dashboard, /projects, /interviews, etc.)
+├── styles/                     # Global CSS & multi-theme design tokens
+└── vite.config.js              # Vite React & Vitest configuration
+
 └── src/
-    ├── App.jsx                 # Route declarations & ProtectedRoute wrappers
+    ├── App.jsx                 # Route declarations, lazy loading & ProtectedRoute wrappers
     ├── main.jsx                # React DOM client entry point
+    │
+    ├── api/
+    │   └── dbApi.js            # Frontend REST client for Express + MySQL API
     │
     ├── components/             # Reusable & shared UI components
     │   ├── AiBubble.jsx        # Ambient floating AI copilot widget
@@ -247,12 +260,14 @@ scaffold/
     │   ├── Footer.jsx          # Application footer
     │   ├── Layout.jsx          # Master layout (Navbar, Palette, Bubble, Footer)
     │   ├── Navbar.jsx          # Fixed navigation header with settings trigger
+    │   ├── ProtectedRoute.jsx  # Auth route guard redirecting to /login
     │   └── SettingsDrawer.jsx  # Workspace preferences & data management drawer
     │
     ├── context/                # React Context state management
     │   ├── AuthContext.jsx     # Firebase Auth user state & lifecycle
     │   ├── ProfileContext.jsx  # Firestore profile synchronization
-    │   └── TrackerContext.jsx  # Kanban project data store
+    │   ├── ThemeContext.jsx    # Dark/Light/Cyber theme engine & DB sync
+    │   └── TrackerContext.jsx  # Kanban project data store (Firestore + MySQL sync)
     │
     ├── firebase/               # Firebase SDK initialization
     │   ├── authService.js      # Email/Password, Google OAuth, password reset
@@ -274,7 +289,7 @@ scaffold/
     │   ├── Interview/          # AI Mock Interview Arena & Viva Prep Cockpit
     │   ├── Login/              # Authentication & custom security challenge
     │   ├── NotFound/           # Terminal-style 404 diagnostic recovery page
-    │   ├── Portfolio/          # Live developer showcase
+    │   ├── Portfolio/          # Live developer showcase (/portfolio & public /u/:userId)
     │   ├── Profile/            # Developer identity form
     │   ├── Resume/             # ATS-formatted printable resume sheet
     │   └── Tracker/            # Kanban project management board
@@ -282,7 +297,11 @@ scaffold/
     ├── services/               # Shared backend service utilities
     │   └── aiService.js        # Centralized Groq API completions & markdown parser
     │
-    └── test/                   # Automated Vitest + RTL test suites (33 passing tests)
+    ├── utils/                  # Pure helper utilities
+    │   └── captchaUtils.js     # Math security check generator & validator
+    │
+    └── test/                   # Automated Vitest + RTL test suites (36 passing tests)
+        ├── AiBubble.test.jsx   # Ambient floating AI copilot tests
         ├── captchaUtils.test.js# Pure unit tests for math captcha generator & validator
         ├── Footer.test.jsx     # Semantic layout and component integration tests
         ├── Interview.test.jsx  # Multi-stage mock interview & track selection tests
@@ -328,9 +347,19 @@ scaffold/
    ```bash
    npm test
    ```
-   Executes Vitest in single-pass mode (`33 tests across 5 test suites, 0 failures`).
+   Executes Vitest in single-pass mode (`36 tests across 6 test suites, 0 failures`).
 
-5. **Start the local development server**:
+5. **Optional — Start the MySQL Express Backend API**:
+   ```bash
+   # Import database/scaffold_dbms.sql into MySQL, then:
+   cd server
+   npm install
+   # Copy .env.example to .env and configure DB credentials
+   node server.js
+   ```
+   Runs on `http://localhost:5000` (set `VITE_API_URL` in root `.env` if customized).
+
+6. **Start the local development server**:
    ```bash
    npm run dev
    ```
