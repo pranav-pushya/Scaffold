@@ -807,7 +807,7 @@ export default function SettingsDrawer({ isOpen, onClose }) {
               </div>
               <div className="flex items-center justify-between">
                 <span className="text-muted">Core Framework:</span>
-                <span style={{ color: 'var(--fg)' }}>React 18.3.1 (Vite)</span>
+                <span style={{ color: 'var(--fg)' }}>React 19.2.8 (Vite)</span>
               </div>
               <div className="flex items-center justify-between">
                 <span className="text-muted">Backend Database:</span>

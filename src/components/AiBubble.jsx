@@ -467,7 +467,7 @@ GROUND-TRUTH CONTEXT ABOUT THIS APP (SCAFFOLD):
   * Appearance & UX: Reduce Motion & Glow toggle, Compact Density toggle, Default Landing Route selector (Home, Dashboard, Tracker, or Interview).
   * Portfolio Visibility: Toggle Public vs Private showcase link, Copy public portfolio link (/portfolio).
   * Cloud Data Sync: Status indicator (Synced / Syncing... / Local Only), last sync timestamp, and "Sync Now" button (on-demand Firestore fetch).
-  * System Information: Version 1.2.0-react, React 18, Vite, Cloud Firestore, local cache size.
+  * System Information: Version 1.2.0-react, React 19, Vite, Cloud Firestore, local cache size.
 
 LOGGED-IN USER CONTEXT:
 - Developer Name: ${userName}

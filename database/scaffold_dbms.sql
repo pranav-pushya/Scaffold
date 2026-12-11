@@ -329,3 +329,6 @@ SELECT u.full_name, s.skill_name, s.proficiency
 FROM users u
 INNER JOIN user_skills s ON u.user_id = s.user_id
 ORDER BY u.full_name, s.skill_name;
+
+SELECT * FROM projects;
+SELECT * FROM project_audit_log;

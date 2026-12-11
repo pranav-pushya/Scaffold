@@ -102,7 +102,7 @@ export default function Home() {
           <div className="max-w-5xl">
             {/* Issue meta */}
             <div className="flex items-center gap-3 mb-8 font-mono text-xs flex-wrap" style={{ color: 'var(--muted)' }}>
-              <span className="tag">PBE-II Build 1.0.4</span>
+              <span className="tag">PBE-III Build 1.0.4</span>
               <span>·</span>
               <span>Firebase SPA Architecture</span>
               <span>·</span>
