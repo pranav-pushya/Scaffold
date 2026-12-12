@@ -1,47 +1,61 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { useAuth } from '../hooks/useAuth.js';
-import { getProfile, getProjects, saveProfile } from '../firebase/firestoreService.js';
+import { fetchWithTimeout, getProfile, getProjects, getPortfolioVisibility, setPortfolioPublished } from '../firebase/firestoreService.js';
 
 export default function SettingsDrawer({ isOpen, onClose }) {
   const { currentUser } = useAuth();
   const fileInputRef = useRef(null);
 
   // --- Setting 7: Public Portfolio Visibility ---
-  const [isPortfolioPublic, setIsPortfolioPublic] = useState(() => {
-    try {
-      const saved = localStorage.getItem('scaffold_portfolio_visibility');
-      return saved !== 'private';
-    } catch {
-      return true;
-    }
-  });
-
+  const userId = currentUser?.uid;
+  const [visibility, setVisibility] = useState(null);
+  const [savingVisibility, setSavingVisibility] = useState(false);
+  const [visibilityError, setVisibilityError] = useState('');
   const [linkCopied, setLinkCopied] = useState(false);
+  const visibilityKnown = Boolean(userId && visibility?.userId === userId);
+  const isPortfolioPublic = visibilityKnown && visibility.isPublic;
 
-  const handleToggleVisibility = () => {
-    const nextVal = !isPortfolioPublic;
-    setIsPortfolioPublic(nextVal);
-    try {
-      localStorage.setItem('scaffold_portfolio_visibility', nextVal ? 'public' : 'private');
-    } catch (e) {
-      console.warn('Failed to save portfolio visibility:', e);
-    }
-    if (currentUser?.uid) {
-      saveProfile(currentUser.uid, { isPublic: nextVal }).catch((e) => {
-        console.warn('Failed to sync portfolio visibility to Firestore:', e);
+  useEffect(() => {
+    if (!isOpen || !userId) return;
+    let active = true;
+    setVisibility(null);
+    setVisibilityError('');
+    fetchWithTimeout(getPortfolioVisibility(userId), 15000)
+      .then((isPublic) => {
+        if (active) setVisibility({ userId, isPublic });
+      })
+      .catch(() => {
+        if (active) setVisibilityError('Could not load portfolio visibility. Reopen settings to try again.');
       });
+    return () => { active = false; };
+  }, [isOpen, userId]);
+
+  const handleToggleVisibility = async () => {
+    if (!visibilityKnown || savingVisibility) return;
+    const isPublic = !isPortfolioPublic;
+    setSavingVisibility(true);
+    setVisibilityError('');
+    setLinkCopied(false);
+    try {
+      await setPortfolioPublished(userId, isPublic);
+      setVisibility((current) => current?.userId === userId ? { userId, isPublic } : current);
+    } catch {
+      setVisibilityError('Could not change portfolio visibility. Try again.');
+    } finally {
+      setSavingVisibility(false);
     }
   };
 
-  const publicPath = currentUser?.uid ? `/u/${currentUser.uid}` : '/portfolio';
-
-  const handleCopyLink = () => {
-    const url = `${window.location.origin}${publicPath}`;
-    if (navigator.clipboard?.writeText) {
-      navigator.clipboard.writeText(url);
+  const publicPath = userId ? `/u/${userId}` : '';
+  const handleCopyLink = async () => {
+    if (!isPortfolioPublic || savingVisibility) return;
+    try {
+      await navigator.clipboard.writeText(`${window.location.origin}${publicPath}`);
+      setLinkCopied(true);
+      setTimeout(() => setLinkCopied(false), 2500);
+    } catch {
+      setVisibilityError('Could not copy the link. Select and copy the address shown here.');
     }
-    setLinkCopied(true);
-    setTimeout(() => setLinkCopied(false), 2500);
   };
 
   // --- Setting 8: Cloud Data Sync Status ---
@@ -97,7 +111,6 @@ export default function SettingsDrawer({ isOpen, onClose }) {
         })(),
         settings: {
           theme: localStorage.getItem('scaffold-theme') || 'dark',
-          portfolio_visibility: localStorage.getItem('scaffold_portfolio_visibility') || 'public',
           reduce_motion: localStorage.getItem('scaffold_reduce_motion') === 'true',
           compact_mode: localStorage.getItem('scaffold_compact_mode') === 'true',
           default_landing: localStorage.getItem('scaffold_default_landing') || '/'
@@ -146,7 +159,6 @@ export default function SettingsDrawer({ isOpen, onClose }) {
         }
         if (parsed.settings && typeof parsed.settings === 'object') {
           if (parsed.settings.theme) localStorage.setItem('scaffold-theme', parsed.settings.theme);
-          if (parsed.settings.portfolio_visibility) localStorage.setItem('scaffold_portfolio_visibility', parsed.settings.portfolio_visibility);
           if (parsed.settings.reduce_motion !== undefined) localStorage.setItem('scaffold_reduce_motion', String(parsed.settings.reduce_motion));
           if (parsed.settings.compact_mode !== undefined) localStorage.setItem('scaffold_compact_mode', String(parsed.settings.compact_mode));
           if (parsed.settings.default_landing) localStorage.setItem('scaffold_default_landing', parsed.settings.default_landing);
@@ -551,7 +563,7 @@ export default function SettingsDrawer({ isOpen, onClose }) {
                   border: `1px solid ${isPortfolioPublic ? 'rgba(16, 185, 129, 0.3)' : 'rgba(245, 158, 11, 0.3)'}`
                 }}
               >
-                {isPortfolioPublic ? '● Public' : '○ Private'}
+                {visibilityKnown ? (isPortfolioPublic ? '● Public' : '○ Private') : '—'}
               </span>
             </div>
 
@@ -562,12 +574,13 @@ export default function SettingsDrawer({ isOpen, onClose }) {
               <div className="flex items-start justify-between gap-4">
                 <div className="space-y-1">
                   <div className="font-mono text-sm font-semibold" style={{ color: 'var(--fg)' }}>
-                    {isPortfolioPublic ? 'Public Showcase Active' : 'Private Draft Mode'}
+                    {visibilityKnown ? (isPortfolioPublic ? 'Public Showcase Active' : 'Private Draft Mode') : 'Portfolio Sharing'}
                   </div>
                   <p className="text-xs text-muted leading-relaxed">
-                    {isPortfolioPublic
-                      ? 'Anyone with your link can view your live portfolio, projects, and credentials.'
-                      : 'Your portfolio is restricted to private preview. External visitors cannot see it.'}
+                    {!userId ? 'Sign in to publish your portfolio.'
+                      : !visibilityKnown ? (visibilityError ? 'Portfolio visibility unavailable.' : 'Loading portfolio visibility…')
+                      : isPortfolioPublic ? 'Anyone with your link can view your showcase and Done projects.'
+                      : 'Publish to share your showcase and Done projects. Your email and phone stay private.'}
                   </p>
                 </div>
 
@@ -578,30 +591,34 @@ export default function SettingsDrawer({ isOpen, onClose }) {
                   aria-checked={isPortfolioPublic}
                   aria-label="Toggle Public Portfolio Visibility"
                   onClick={handleToggleVisibility}
+                  disabled={!visibilityKnown || savingVisibility}
                   className={`scaffold-toggle-track flex-shrink-0 ${isPortfolioPublic ? 'checked' : ''}`}
                 >
                   <span className="scaffold-toggle-thumb" />
                 </button>
               </div>
 
+              {visibilityError && <p role="alert" className="text-xs text-amber-400">{visibilityError}</p>}
+
               {/* Share link action */}
-              <div
+              {isPortfolioPublic && <div
                 className="pt-3 border-t flex items-center justify-between gap-2"
                 style={{ borderColor: 'var(--border)' }}
               >
                 <div className="font-mono text-xs truncate text-muted select-all">
-                  {publicPath}
+                  {`${window.location.origin}${publicPath}`}
                 </div>
                 <button
                   type="button"
                   onClick={handleCopyLink}
+                  disabled={savingVisibility}
                   className="btn-secondary text-xs px-2.5 py-1 flex items-center gap-1.5"
                   style={{ fontSize: '11px', padding: '4px 10px' }}
                 >
                   <i className={`fas ${linkCopied ? 'fa-check text-emerald-400' : 'fa-copy'}`}></i>
                   <span>{linkCopied ? 'Copied!' : 'Copy Link'}</span>
                 </button>
-              </div>
+              </div>}
             </div>
           </section>
 

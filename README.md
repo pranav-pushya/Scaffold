@@ -56,8 +56,8 @@ Accessible via the navbar gear icon or pressing <kbd>?</kbd> / <kbd>Shift + /</k
   - **Compact Density**: Tightens row and card padding for dense workstation displays.
   - **Default Landing Route**: Configure whether Scaffold boots into Home (`/`), Dashboard (`/dashboard`), or Tracker (`/tracker`).
 - **🌐 Public Portfolio Visibility**:
-  - Toggle showcase between **Public** (shareable at `/u/:userId`) and **Private** (persisted to Firestore via `isPublic`).
-  - One-click public showcase link copy (`/u/<uid>`), accessible to recruiters without requiring login.
+  - Portfolios are private until the owner publishes them in Workspace Settings. Firestore rules enforce this setting.
+  - The share link (`/u/<uid>`) shows published profile fields and Done projects. The workspace profile, including email and phone, stays private.
 - **☁️ Cloud Data Sync Status**:
   - Honest status indicator: `● Synced` (authenticated), `● Syncing...` (active request), or `○ Local Session`.
   - Live timestamp tracking (*Last sync: [time]*).
@@ -344,8 +344,9 @@ scaffold/
    npm test
    npm --prefix server install
    npm --prefix server run test:ai
+   firebase emulators:exec --only firestore --project demo-scaffold "node --test tests/firestore.rules.mjs"
    ```
-   Vitest runs the React tests. The AI API tests use mocked Firebase and Groq responses.
+   Vitest runs the React tests. The AI API tests use mocked Firebase and Groq responses. The Firestore rules tests use the local emulator.
 
 5. **Optional — Start the MySQL Express Backend API**:
    ```bash
@@ -371,7 +372,7 @@ scaffold/
 8. **Deploy to Firebase Hosting**:
    ```bash
    npm run build
-   firebase deploy --only hosting
+   firebase deploy --only firestore:rules,hosting
    ```
    Firebase Hosting deploys the static frontend. For live AI, deploy only the standalone AI server using `npm run start:ai` from `server/` and configure its server-side environment. Set `AI_HOST=0.0.0.0` if your host requires it and set `AI_ALLOWED_ORIGIN` to your frontend origin.
    Set `VITE_AI_API_URL` to the deployed HTTPS chat endpoint before building. A production build with this URL unset uses the built-in guidance and interview scoring.

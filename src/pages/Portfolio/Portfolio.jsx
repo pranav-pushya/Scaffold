@@ -3,11 +3,16 @@ import { Link, useParams } from 'react-router-dom';
 import { useAuth } from '../../hooks/useAuth.js';
 import { useProfile } from '../../hooks/useProfile.js';
 import { useTracker } from '../../hooks/useTracker.js';
-import { getProfile, getProjects, fetchWithTimeout } from '../../firebase/firestoreService.js';
+import { getPortfolioVisibility, getPublicPortfolio, fetchWithTimeout } from '../../firebase/firestoreService.js';
+import { DONE_PROJECT_STATUSES } from '../../utils/projectStatus.js';
 import './portfolio.css';
 
 export default function Portfolio() {
   const { userId: routeUserId } = useParams();
+  return <PortfolioView key={routeUserId ? `public:${routeUserId}` : 'preview'} routeUserId={routeUserId} />;
+}
+
+function PortfolioView({ routeUserId }) {
   const { currentUser } = useAuth();
   const { profile: contextProfile, loadProfile } = useProfile();
   const { projects: contextProjects, loadProjects } = useTracker();
@@ -19,6 +24,7 @@ export default function Portfolio() {
   const [publicProjects, setPublicProjects] = useState([]);
   const [isSyncing, setIsSyncing] = useState(true);
   const [statusNotice, setStatusNotice] = useState(null);
+  const [publicAccessDenied, setPublicAccessDenied] = useState(false);
   const [photoModalOpen, setPhotoModalOpen] = useState(false);
   const [linkCopied, setLinkCopied] = useState(false);
 
@@ -51,11 +57,11 @@ export default function Portfolio() {
     }, 20000);
 
     const syncPromise = isPublicView
-      ? fetchWithTimeout(Promise.all([getProfile(targetUserId), getProjects(targetUserId)]), 15000).then(
-          ([profData, projData]) => {
+      ? fetchWithTimeout(getPublicPortfolio(targetUserId), 15000).then(
+          (result) => {
             if (isMounted) {
-              setPublicProfile(profData || {});
-              setPublicProjects(Array.isArray(projData) ? projData : []);
+              setPublicProfile(result?.profile ?? null);
+              setPublicProjects(result?.projects ?? []);
             }
           }
         )
@@ -75,6 +81,12 @@ export default function Portfolio() {
           clearTimeout(slowTimer);
           clearTimeout(softTimeoutTimer);
           setIsSyncing(false);
+          if (isPublicView && err.code === 'permission-denied') {
+            setPublicProfile(null);
+            setPublicProjects([]);
+            setPublicAccessDenied(true);
+            return;
+          }
           console.error('Portfolio sync error:', err);
           setStatusNotice({
             type: 'error',
@@ -90,14 +102,21 @@ export default function Portfolio() {
     };
   }, [targetUserId, isPublicView, loadProfile, loadProjects]);
 
-  const handleCopyPublicLink = () => {
+  const handleCopyPublicLink = async () => {
     if (!targetUserId) return;
     const url = `${window.location.origin}/u/${targetUserId}`;
-    if (navigator.clipboard?.writeText) {
-      navigator.clipboard.writeText(url);
+    try {
+      if (!await fetchWithTimeout(getPortfolioVisibility(targetUserId), 15000)) {
+        setStatusNotice({ type: 'warning', text: 'Publish your portfolio in Workspace Settings before sharing it.' });
+        return;
+      }
+      await navigator.clipboard.writeText(url);
+      setStatusNotice(null);
+      setLinkCopied(true);
+      setTimeout(() => setLinkCopied(false), 2500);
+    } catch {
+      setStatusNotice({ type: 'error', text: 'Could not copy the public link. Try again from Workspace Settings.' });
     }
-    setLinkCopied(true);
-    setTimeout(() => setLinkCopied(false), 2500);
   };
 
   // Derived user details
@@ -158,51 +177,29 @@ export default function Portfolio() {
     };
   }, [profile?.coreLanguages, profile?.frameworks, profile?.devTools]);
 
-  const projectList = useMemo(() => (Array.isArray(projects) ? projects : []), [projects]);
+  const projectList = useMemo(() => (
+    Array.isArray(projects) ? projects.filter((project) => DONE_PROJECT_STATUSES.includes(project?.status)) : []
+  ), [projects]);
 
-  // Public route guards: private portfolio or nonexistent profile
-  if (isPublicView && !isSyncing) {
-    if (profile?.isPublic === false && currentUser?.uid !== routeUserId) {
-      return (
-        <div className="portfolio-wrapper">
-          <div className="portfolio-container">
-            <div className="portfolio-section-card text-center py-14 space-y-4">
-              <i className="fas fa-lock text-4xl text-amber-400"></i>
-              <h2 className="font-display font-bold text-2xl" style={{ color: 'var(--fg)' }}>
-                This Portfolio is Private
-              </h2>
-              <p className="text-xs text-muted font-mono max-w-md mx-auto">
-                The developer has set their Scaffold showcase to private draft mode.
-              </p>
-              <Link to="/" className="btn-secondary text-xs px-4 py-2 inline-flex items-center gap-2">
-                <i className="fas fa-home"></i> Return to Scaffold Home
-              </Link>
-            </div>
+  if (isPublicView && !isSyncing && (publicAccessDenied || (!statusNotice && !profile))) {
+    return (
+      <div className="portfolio-wrapper">
+        <div className="portfolio-container">
+          <div className="portfolio-section-card text-center py-14 space-y-4">
+            <i className="fas fa-lock text-4xl text-amber-400"></i>
+            <h2 className="font-display font-bold text-2xl" style={{ color: 'var(--fg)' }}>
+              Portfolio Not Available
+            </h2>
+            <p className="text-xs text-muted font-mono max-w-md mx-auto">
+              This portfolio is private or has not been published.
+            </p>
+            <Link to="/" className="btn-secondary text-xs px-4 py-2 inline-flex items-center gap-2">
+              <i className="fas fa-home"></i> Return to Scaffold Home
+            </Link>
           </div>
         </div>
-      );
-    }
-
-    if (!statusNotice && (!profile || Object.keys(profile).length === 0) && projectList.length === 0) {
-      return (
-        <div className="portfolio-wrapper">
-          <div className="portfolio-container">
-            <div className="portfolio-section-card text-center py-14 space-y-4">
-              <i className="fas fa-user-slash text-4xl text-muted"></i>
-              <h2 className="font-display font-bold text-2xl" style={{ color: 'var(--fg)' }}>
-                Developer Portfolio Not Found
-              </h2>
-              <p className="text-xs text-muted font-mono max-w-md mx-auto">
-                No public developer record exists for ID <span className="text-emerald-400">{routeUserId}</span>.
-              </p>
-              <Link to="/" className="btn-primary text-xs px-4 py-2 inline-flex items-center gap-2" style={{ background: '#10b981', color: '#fff' }}>
-                <i className="fas fa-home"></i> Go Home
-              </Link>
-            </div>
-          </div>
-        </div>
-      );
-    }
+      </div>
+    );
   }
 
   return (
@@ -458,27 +455,12 @@ export default function Portfolio() {
                           <span
                             className="tag text-[10px] shrink-0"
                             style={{
-                              background:
-                                p.status === 'Done'
-                                  ? 'rgba(16, 185, 129, 0.1)'
-                                  : p.status === 'In Progress'
-                                  ? 'rgba(59, 130, 246, 0.1)'
-                                  : 'rgba(107, 114, 128, 0.1)',
-                              color:
-                                p.status === 'Done'
-                                  ? '#059669'
-                                  : p.status === 'In Progress'
-                                  ? '#2563eb'
-                                  : '#6b7280',
-                              borderColor:
-                                p.status === 'Done'
-                                  ? 'rgba(16, 185, 129, 0.3)'
-                                  : p.status === 'In Progress'
-                                  ? 'rgba(59, 130, 246, 0.3)'
-                                  : 'rgba(107, 114, 128, 0.3)'
+                              background: 'rgba(16, 185, 129, 0.1)',
+                              color: '#059669',
+                              borderColor: 'rgba(16, 185, 129, 0.3)'
                             }}
                           >
-                            {p.status || 'Active'}
+                            Done
                           </span>
                         </div>
 
@@ -544,7 +526,7 @@ export default function Portfolio() {
               >
                 <i className="fas fa-project-diagram text-3xl text-muted mb-3"></i>
                 <p className="text-sm text-muted mb-4">
-                  {isPublicView ? 'No projects published in this portfolio yet.' : 'No projects logged in your Tracker yet.'}
+                  {isPublicView ? 'No projects published in this portfolio yet.' : 'Mark a project Done in Tracker to show it here.'}
                 </p>
                 {!isPublicView && (
                   <Link to="/tracker" className="btn-primary text-xs px-4 py-2">

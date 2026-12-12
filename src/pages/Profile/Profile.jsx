@@ -1,7 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useAuth } from '../../hooks/useAuth.js';
 import { useProfile } from '../../hooks/useProfile.js';
-import { saveProfile } from '../../firebase/firestoreService.js';
 import './profile.css';
 
 const initialFormState = {
@@ -155,8 +154,6 @@ export default function Profile() {
 
     setIsSaving(true);
     try {
-      // Save via firestoreService saveProfile and sync to ProfileContext
-      await saveProfile(userId, formData);
       await saveProfileData(userId, formData);
       triggerToast('✓ Saved to Firestore');
     } catch (err) {

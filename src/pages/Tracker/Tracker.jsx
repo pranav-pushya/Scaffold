@@ -1,7 +1,6 @@
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { useAuth } from '../../hooks/useAuth.js';
 import { useTracker } from '../../hooks/useTracker.js';
-import { saveProject, updateProject as updateFirestoreProject, deleteProject as deleteFirestoreProject } from '../../firebase/firestoreService.js';
 import './tracker.css';
 
 const initialCardState = {
@@ -93,9 +92,6 @@ export default function Tracker() {
     if (window.confirm('Are you sure you want to delete this card?')) {
       try {
         await deleteProject(userId, cardId);
-        if (userId) {
-          await deleteFirestoreProject(userId, cardId).catch(() => {});
-        }
       } catch (err) {
         console.error('Failed to delete card:', err);
       }
@@ -106,9 +102,6 @@ export default function Tracker() {
     try {
       const updated = { ...card, status: newStatus };
       await updateProject(userId, updated);
-      if (userId) {
-        await updateFirestoreProject(userId, updated).catch(() => {});
-      }
     } catch (err) {
       console.error('Failed to update status:', err);
     }
@@ -126,10 +119,8 @@ export default function Tracker() {
       if (isEditing && editId) {
         const updated = { id: editId, ...cardForm };
         await updateProject(userId, updated);
-        await updateFirestoreProject(userId, updated).catch(() => {});
       } else {
         await addProject(userId, cardForm);
-        await saveProject(userId, cardForm).catch(() => {});
       }
 
       setCardForm(initialCardState);

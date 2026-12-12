@@ -1,0 +1,31 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isOwner(userId) {
+      return request.auth != null && request.auth.uid == userId;
+    }
+
+    function portfolioIsPublic(userId) {
+      return get(/databases/$(database)/documents/profiles/$(userId)).data.get('isPublic', false) == true;
+    }
+
+    match /profiles/{userId}/{document=**} {
+      allow read, write: if isOwner(userId);
+    }
+
+    match /profiles/{userId}/projects/{projectId} {
+      allow get, list: if portfolioIsPublic(userId)
+        && exists(/databases/$(database)/documents/publicPortfolios/$(userId))
+        && resource.data.status in ['Done', 'done', 'DONE', 'Completed', 'completed', 'COMPLETED'];
+    }
+
+    match /publicPortfolios/{userId} {
+      allow get: if portfolioIsPublic(userId);
+      allow create, update: if isOwner(userId) && request.resource.data.keys().hasOnly([
+        'fullName', 'photoUrl', 'tagline', 'targetRole', 'bio',
+        'githubUrl', 'linkedinUrl', 'websiteUrl', 'coreLanguages', 'frameworks',
+        'devTools', 'degree', 'institution', 'achievements', 'experience'
+      ]);
+    }
+  }
+}
