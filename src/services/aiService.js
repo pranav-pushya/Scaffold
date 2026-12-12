@@ -3,15 +3,10 @@
  * Used by both the full Assistant page (Assistant.jsx) and the ambient floating widget (AiBubble.jsx).
  */
 
-export function getGroqApiKey() {
-  const envKey = (typeof import.meta !== 'undefined' && import.meta.env && import.meta.env.VITE_GROQ_API_KEY)
-    ? import.meta.env.VITE_GROQ_API_KEY
-    : '';
-  const storedKey = typeof localStorage !== 'undefined'
-    ? (localStorage.getItem('scaffold_groq_api_key') || '')
-    : '';
-  return envKey || storedKey || '';
-}
+const chatEndpoint = import.meta.env.VITE_AI_API_URL?.trim() ||
+  (import.meta.env.DEV ? 'http://127.0.0.1:5001/api/ai/chat' : '');
+
+export const isLiveAiConfigured = Boolean(chatEndpoint);
 
 export function escapeHtml(str) {
   if (!str) return '';
@@ -25,9 +20,9 @@ export function escapeHtml(str) {
 
 export function formatMarkdownToHtml(md) {
   if (!md) return '';
-  return md
+  return escapeHtml(md)
     .replace(/```([\s\S]*?)```/g, (match, code) => (
-      `<pre class="p-3 rounded-lg border my-2 font-mono text-[11px] overflow-x-auto" style="background: var(--bg); border-color: var(--border);"><code>${escapeHtml(code.trim())}</code></pre>`
+      `<pre class="p-3 rounded-lg border my-2 font-mono text-[11px] overflow-x-auto" style="background: var(--bg); border-color: var(--border);"><code>${code.trim()}</code></pre>`
     ))
     .replace(/`([^`]+)`/g, '<code class="px-1 py-0.5 rounded font-mono text-[11px]" style="background: rgba(var(--accent-rgb), 0.1); color: var(--accent);">$1</code>')
     .replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>')
@@ -37,18 +32,20 @@ export function formatMarkdownToHtml(md) {
 }
 
 /**
- * Execute a completion request against Groq's OpenAI-compatible chat API
+ * Request a completion from Scaffold's authenticated AI server.
  */
 export async function callGroqChat({
+  user,
   messages = [],
   systemPrompt = '',
-  model = 'openai/gpt-oss-20b',
   temperature = 0.7
 }) {
-  const apiKey = getGroqApiKey();
-  if (!apiKey) {
-    throw new Error('MISSING_API_KEY');
+  if (!isLiveAiConfigured) {
+    throw new Error('LIVE_AI_UNAVAILABLE');
   }
+  if (!user) throw new Error('Sign in to use live AI.');
+
+  const idToken = await user.getIdToken();
 
   const payloadMessages = [];
   if (systemPrompt) {
@@ -56,28 +53,23 @@ export async function callGroqChat({
   }
   payloadMessages.push(...messages);
 
-  const res = await fetch('https://api.groq.com/openai/v1/chat/completions', {
+  const res = await fetch(chatEndpoint, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
-      'Authorization': `Bearer ${apiKey}`
+      'Authorization': `Bearer ${idToken}`
     },
     body: JSON.stringify({
-      model,
       messages: payloadMessages,
       temperature
-    })
+    }),
+    signal: AbortSignal.timeout(35_000),
   });
 
-  if (!res.ok) {
-    const errJson = await res.json().catch(() => ({}));
-    throw new Error(errJson.error?.message || `Groq API error: HTTP ${res.status}`);
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok || typeof data.content !== 'string') {
+    throw new Error(data.error || 'Live AI could not complete the request.');
   }
 
-  const data = await res.json();
-  const content = data.choices && data.choices[0] && data.choices[0].message
-    ? data.choices[0].message.content
-    : '';
-
-  return content;
+  return data.content;
 }

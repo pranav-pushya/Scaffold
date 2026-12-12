@@ -4,7 +4,9 @@
   "description": "Express + MySQL REST API bridge for Scaffold DBMS Project",
   "main": "server.js",
   "scripts": {
-    "start": "node server.js"
+    "start": "node server.js",
+    "start:ai": "node ai.js",
+    "test:ai": "node --test test/ai.cjs"
   },
   "dependencies": {
     "cors": "^2.8.5",

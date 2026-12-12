@@ -3,7 +3,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../hooks/useAuth.js';
 import { useProfile } from '../../hooks/useProfile.js';
 import { useTracker } from '../../hooks/useTracker.js';
-import { callGroqChat, getGroqApiKey } from '../../services/aiService.js';
+import { callGroqChat, isLiveAiConfigured } from '../../services/aiService.js';
 import { saveInterviewSession } from '../../api/dbApi.js';
 import './interview.css';
 
@@ -102,7 +102,7 @@ const QUESTION_BANK = {
     {
       id: 'be_2',
       topic: 'LLM Rate Limiting & API Security',
-      question: 'In Scaffold, Groq AI API calls are executed client-side via VITE_GROQ_API_KEY. What are the security risks of bundling API keys in frontend builds, and how would you architect a production proxy to protect it?',
+      question: 'Why does Scaffold send its Groq requests through an authenticated backend instead of bundling a provider key with React? Explain how the backend verifies a user and limits API usage.',
       hint: 'Mention client decompilation, token scraping, Cloud Functions / serverless proxy, IP rate limiting, and user quota management.',
       keywords: ['api key', 'client bundle', 'cloud function', 'proxy', 'rate limiting', 'quota'],
       idealPoints: [
@@ -224,11 +224,9 @@ export default function Interview() {
     setEvalError('');
 
     const currentQ = sessionQuestions[currentIdx];
-    const apiKey = getGroqApiKey();
-
     let evaluation = null;
 
-    if (apiKey) {
+    if (isLiveAiConfigured) {
       try {
         const prompt = `You are a technical interviewer and computer science viva examiner.
 Question: "${currentQ.question}"
@@ -248,9 +246,9 @@ Output ONLY a raw valid JSON object with no markdown wrapping or code blocks:
 }`;
 
         const raw = await callGroqChat({
+          user: currentUser,
           messages: [{ role: 'user', content: prompt }],
           systemPrompt: 'You are an expert technical interviewer. Output valid JSON only.',
-          model: 'openai/gpt-oss-20b',
           temperature: 0.3
         });
 

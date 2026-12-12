@@ -85,7 +85,7 @@ Scaffold implements three specialized AI touchpoints engineered for different de
 └──────────────────────────┴─────────────────────────────┴────────────────────────────────┘
 ```
 
-- **Shared Service Layer (`src/services/aiService.js`)**: All AI modules share a single, unified Groq Cloud API service (`openai/gpt-oss-20b`), ensuring zero duplicate network code, consistent error handling, and robust local keyword heuristic fallbacks for offline reliability.
+- **Shared AI service**: `src/services/aiService.js` sends a Firebase ID token to `server/ai.js`. The server verifies the token, rate-limits requests per account, and calls Groq (`openai/gpt-oss-20b`). Built-in guidance and interview scoring are available when live AI is disabled.
 - **Strict Ambient Guardrails**: If an off-topic query or deep-work query is sent to `AiBubble`, it politely redirects the user to `/assistant` or `/interview`.
 
 ---
@@ -200,7 +200,7 @@ Scaffold incorporates a real-time mathematical scoring engine in `Dashboard.jsx`
 | **Build & Tooling** | Vite, `@vitejs/plugin-react` | `^5.4.21` (Fast HMR & Rollup Bundler) |
 | **Cloud Infrastructure** | Google Firebase Platform | `^12.17.1` (Auth, Cloud Firestore, Hosting) |
 | **Relational Backend (DBMS)** | Express.js + MySQL (`mysql2`) | `server/server.js` + `database/scaffold_dbms.sql` (Views, SPs, Triggers, Cursors) |
-| **AI / LLM Engine** | Groq Cloud API | Model: `openai/gpt-oss-20b` (REST endpoint) |
+| **AI / LLM Engine** | Express AI API + Groq | `server/ai.js` verifies Firebase sign-in and calls `openai/gpt-oss-20b` server-side |
 | **Testing Suite** | Vitest + React Testing Library | `vitest@^2.1.9`, `@testing-library/react`, `jsdom` (36 passing tests) |
 | **Styling & Design Tokens** | Tailwind CSS + CSS Custom Properties | Multi-theme token engine (Dark, Light, Cyber) |
 | **Iconography** | FontAwesome CDN | FontAwesome 6.4.0 SVG & Webfonts |
@@ -232,7 +232,9 @@ scaffold/
 ├── index.html                  # HTML5 entry point with fonts & CSS tokens
 ├── package.json                # Project dependencies (UNLICENSED / Private)
 ├── server/                     # Express + MySQL REST backend API
-│   ├── .env.example            # Backend MySQL connection env template
+│   ├── .env.example            # Environment template with blank credential values
+│   ├── ai.js                   # Standalone authenticated AI API
+│   ├── test/ai.cjs             # AI API tests with mocked upstream services
 │   ├── db.js                   # MySQL connection pool
 │   ├── package.json            # Express, cors, dotenv, mysql2
 │   └── server.js               # REST endpoints (/api/dashboard, /projects, /interviews, etc.)
@@ -307,7 +309,7 @@ scaffold/
 ## ⚙️ Local Development & Evaluation Setup
 
 ### Prerequisites
-- **Node.js**: v18.x or higher
+- **Node.js**: v24 recommended
 - **npm**: v9.x or higher
 
 ### Step-by-Step Installation
@@ -324,7 +326,7 @@ scaffold/
    ```
 
 3. **Configure Environment Variables**:
-   Create a `.env` file in the project root containing your Firebase and Groq credentials:
+   Put the Firebase web app configuration in the root `.env`:
    ```env
    VITE_FIREBASE_API_KEY=your_firebase_api_key
    VITE_FIREBASE_AUTH_DOMAIN=your_project.firebaseapp.com
@@ -332,30 +334,33 @@ scaffold/
    VITE_FIREBASE_STORAGE_BUCKET=your_project.appspot.com
    VITE_FIREBASE_MESSAGING_SENDER_ID=your_sender_id
    VITE_FIREBASE_APP_ID=your_app_id
-   VITE_GROQ_API_KEY=your_groq_api_key
    ```
+   Copy `server/.env.example` to `server/.env` for the optional local backends.
+   Set `DB_PASSWORD` for MySQL and `GROQ_API_KEY` for live AI in `server/.env`.
+   Set `FIREBASE_API_KEY` there to the web API key from the same Firebase project.
 
 4. **Run Automated Test Suite (CLO06)**:
    ```bash
    npm test
+   npm --prefix server install
+   npm --prefix server run test:ai
    ```
-   Executes Vitest in single-pass mode (`36 tests across 6 test suites, 0 failures`).
+   Vitest runs the React tests. The AI API tests use mocked Firebase and Groq responses.
 
 5. **Optional — Start the MySQL Express Backend API**:
    ```bash
-   # Import database/scaffold_dbms.sql into MySQL, then:
-   cd server
-   npm install
-   # Copy .env.example to .env and configure DB credentials
-   node server.js
+   npm --prefix server start
    ```
-   Runs on `http://localhost:5000` (set `VITE_API_URL` in root `.env` if customized).
+   Import `database/scaffold_dbms.sql` into a disposable MySQL database first. The script recreates `scaffold_db`.
+   The DBMS demo API runs on `http://localhost:5000` and is intended for local use. Set `VITE_API_URL` in root `.env` to override its URL.
 
 6. **Start the local development server**:
    ```bash
    npm run dev
    ```
    Open `http://localhost:5173` in your browser.
+   For live AI, run `npm --prefix server run start:ai` in a second terminal.
+   The development frontend calls `http://127.0.0.1:5001/api/ai/chat`. Set `AI_ALLOWED_ORIGIN` in `server/.env` if your frontend runs on a different origin.
 
 7. **Execute Production Build**:
    ```bash
@@ -368,3 +373,5 @@ scaffold/
    npm run build
    firebase deploy --only hosting
    ```
+   Firebase Hosting deploys the static frontend. For live AI, deploy only the standalone AI server using `npm run start:ai` from `server/` and configure its server-side environment. Set `AI_HOST=0.0.0.0` if your host requires it and set `AI_ALLOWED_ORIGIN` to your frontend origin.
+   Set `VITE_AI_API_URL` to the deployed HTTPS chat endpoint before building. A production build with this URL unset uses the built-in guidance and interview scoring.

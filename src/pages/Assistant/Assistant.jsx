@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import { useAuth } from '../../hooks/useAuth.js';
 import { useProfile } from '../../hooks/useProfile.js';
 import { useTracker } from '../../hooks/useTracker.js';
-import { callGroqChat, formatMarkdownToHtml, getGroqApiKey, escapeHtml } from '../../services/aiService.js';
+import { callGroqChat, formatMarkdownToHtml, isLiveAiConfigured, escapeHtml } from '../../services/aiService.js';
 import { logAiPrompt } from '../../api/dbApi.js';
 import './assistant.css';
 
@@ -46,7 +46,7 @@ function generateFallbackResponse(query, mode) {
   return `
     <p>Based on your input for mode (<strong class="text-emerald-500 font-mono">${mode.toUpperCase()}</strong>):</p>
     <p class="text-xs text-muted leading-relaxed mt-1">
-      To enable live generative responses from Groq AI, ensure your API key is set in <code>.env</code> as <code>VITE_GROQ_API_KEY=gsk-...</code>.
+      Live AI is unavailable. Try a suggested prompt for built-in guidance.
     </p>
   `;
 }
@@ -144,8 +144,7 @@ export default function Assistant() {
 
   // Groq Completion Call
   const fetchGroqCompletion = async (promptText, currentMode) => {
-    const apiKey = getGroqApiKey();
-    if (!apiKey) {
+    if (!isLiveAiConfigured) {
       return generateFallbackResponse(promptText, currentMode);
     }
 
@@ -159,12 +158,12 @@ User Context:
 Assistant Mode: ${currentMode}
 
 Instructions:
-Answer the user's prompt directly, concisely, and cleanly. Format text using HTML formatting tags like <strong>, <em>, <pre><code>, <ul><li> where appropriate. Keep answers practical, developer-focused, and well-structured.`;
+Answer the user's prompt directly. Use Markdown for emphasis and code. Keep answers practical and developer-focused.`;
 
     const rawContent = await callGroqChat({
+      user: currentUser,
       messages: [{ role: 'user', content: promptText }],
       systemPrompt,
-      model: 'openai/gpt-oss-20b',
       temperature: 0.7
     });
 

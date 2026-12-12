@@ -3,7 +3,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../hooks/useAuth.js';
 import { useProfile } from '../hooks/useProfile.js';
 import { useTracker } from '../hooks/useTracker.js';
-import { callGroqChat, formatMarkdownToHtml, getGroqApiKey } from '../services/aiService.js';
+import { callGroqChat, escapeHtml, formatMarkdownToHtml } from '../services/aiService.js';
 
 export default function AiBubble() {
   const navigate = useNavigate();
@@ -465,7 +465,7 @@ GROUND-TRUTH CONTEXT ABOUT THIS APP (SCAFFOLD):
 - Workspace Settings Drawer (gear icon in navbar or '?'):
   * Data Management: Export JSON workspace backup, Import JSON, Purge Local Cache.
   * Appearance & UX: Reduce Motion & Glow toggle, Compact Density toggle, Default Landing Route selector (Home, Dashboard, Tracker, or Interview).
-  * Portfolio Visibility: Toggle Public vs Private showcase link, Copy public portfolio link (/portfolio).
+  * Portfolio Visibility: Toggle Public vs Private showcase link, copy the public portfolio link (/u/:userId).
   * Cloud Data Sync: Status indicator (Synced / Syncing... / Local Only), last sync timestamp, and "Sync Now" button (on-demand Firestore fetch).
   * System Information: Version 1.2.0-react, React 19, Vite, Cloud Firestore, local cache size.
 
@@ -477,6 +477,7 @@ LOGGED-IN USER CONTEXT:
 - Current Estimated ATS Score: ${atsMetrics.score}/100 (Profile Readiness: ${atsMetrics.readiness}%)`;
 
       const rawAiResponse = await callGroqChat({
+        user: currentUser,
         messages: [{ role: 'user', content: text }],
         systemPrompt,
         temperature: 0.3
@@ -492,12 +493,12 @@ LOGGED-IN USER CONTEXT:
     } catch (err) {
       console.warn('AiBubble Groq request notice:', err.message);
       let errorHtml;
-      if (err.message === 'MISSING_API_KEY') {
+      if (err.message === 'LIVE_AI_UNAVAILABLE') {
         errorHtml = `
           <div class="text-xs space-y-1">
-            <p class="text-amber-400 font-semibold">⚠️ Groq API Key Not Set</p>
+            <p class="text-amber-400 font-semibold">Live AI is unavailable</p>
             <p class="text-muted leading-relaxed">
-              Ambient instant lookups (shortcuts, ATS score, tracker counts, site navigation) are fully operational. To enable open-ended generative responses, set <code>VITE_GROQ_API_KEY</code> in <code>.env</code> or visit the full <a href="/assistant" class="underline text-amber-400">Assistant page</a>.
+              Ask about shortcuts, ATS scores, tracker counts or site navigation, or visit the <a href="/assistant" class="underline text-amber-400">Assistant page</a> for built-in guidance.
             </p>
           </div>
         `;
@@ -505,7 +506,7 @@ LOGGED-IN USER CONTEXT:
         errorHtml = `
           <div class="text-xs space-y-1">
             <p class="text-red-400 font-semibold">⚠️ Unable to reach Groq API</p>
-            <p class="text-muted leading-relaxed">${err.message || 'Network error'}. You can still ask me about your projects, ATS score, and shortcuts!</p>
+            <p class="text-muted leading-relaxed">${escapeHtml(err.message || 'Network error')} You can still ask me about your projects, ATS score, and shortcuts.</p>
           </div>
         `;
       }
